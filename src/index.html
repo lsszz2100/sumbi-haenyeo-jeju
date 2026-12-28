@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SUMBI — The Breath of Jeju · 3D Haenyeo Freediving Game</title>
+<meta name="description" content="Dive as a Jeju haenyeo: one breath, one haul. Pry abalone and sea urchin from basalt reefs, nail the golden sumbi zone (20–40% breath) for ×1.5, and leave the young shells behind. Free 3D WebGL game in a single HTML file.">
+<meta name="keywords" content="SUMBI, Jeju haenyeo, 제주 해녀, freediving game, 3D browser game, WebGL, three.js, single-file HTML, 12 Days of Astra, Jeju Island, sumbi whistle, 숨비">
+<meta name="author" content="AI Innovation Studio">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#073443">
+<link rel="canonical" href="https://lsszz2100.github.io/sumbi-haenyeo-jeju/">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SUMBI — The Breath of Jeju">
+<meta property="og:title" content="SUMBI — The Breath of Jeju · 3D Haenyeo Freediving Game">
+<meta property="og:description" content="One breath per dive. Pry abalone from a Jeju basalt reef and surface inside the Golden Sumbi zone (20–40% breath) for ×1.5. Single HTML file, three.js.">
+<meta property="og:url" content="https://lsszz2100.github.io/sumbi-haenyeo-jeju/">
+<meta property="og:image" content="https://lsszz2100.github.io/sumbi-haenyeo-jeju/screenshots/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SUMBI — The Breath of Jeju">
+<meta name="twitter:description" content="A Jeju haenyeo freediving game: one breath, one haul. Golden Sumbi ×1.5 when you surface with 20–40% breath.">
+<meta name="twitter:image" content="https://lsszz2100.github.io/sumbi-haenyeo-jeju/screenshots/og.jpg">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "SUMBI — The Breath of Jeju",
+  "alternateName": ["숨비 — 제주 해녀의 숨", "Sumbi"],
+  "url": "https://lsszz2100.github.io/sumbi-haenyeo-jeju/",
+  "description": "A single-file 3D freediving game about the haenyeo of Jeju Island. One breath per dive: pry abalone, conch and sea urchins from the basalt reef, break the surface inside the Golden Sumbi zone (20–40% breath) for a ×1.5 haul, and leave juvenile shells in the sea.",
+  "genre": ["3D", "Freediving", "Arcade", "Simulation", "Cultural"],
+  "gamePlatform": ["Web browser", "WebGL2", "Desktop", "Mobile"],
+  "operatingSystem": "Any (WebGL2 browser)",
+  "applicationCategory": "Game",
+  "inLanguage": ["en", "ko"],
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "license": "https://opensource.org/license/mit",
+  "creator": { "@type": "Organization", "name": "AI Innovation Studio" },
+  "publisher": { "@type": "Organization", "name": "AI Innovation Studio" },
+  "datePublished": "2026-12-29",
+  "screenshot": [
+    "https://lsszz2100.github.io/sumbi-haenyeo-jeju/screenshots/underwater.jpg",
+    "https://lsszz2100.github.io/sumbi-haenyeo-jeju/screenshots/snell.jpg"
+  ],
+  "softwareVersion": "1.0.0",
+  "codeRepository": "https://github.com/lsszz2100/sumbi-haenyeo-jeju"
+}
+</script>
+
+<style>
+:root {
+  --ink: #f6f1e4;
+  --ink-dim: #c9d8d8;
+  --gold: #ffce61;
+  --gold-soft: #ffe2a8;
+  --deep: #04232e;
+  --teal: #0b5568;
+  --glass: rgba(3, 34, 45, 0.78);
+  --line: rgba(255, 255, 255, 0.22);
+  --serif: Georgia, 'Times New Roman', 'Nanum Myeongjo', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #04202a; color: var(--ink); font: 16px/1.55 var(--sans); overflow: hidden; }
+canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---- atmosphere overlays ---- */
+#tint, #vignette, #flash { position: fixed; inset: 0; pointer-events: none; }
+#tint { background: radial-gradient(ellipse at center, rgba(10, 80, 100, 0) 45%, rgba(2, 22, 32, 0.55) 100%), linear-gradient(rgba(10, 110, 130, 0.10), rgba(4, 30, 44, 0.28)); opacity: 0; transition: opacity 0.25s linear; }
+#vignette { background: radial-gradient(ellipse at center, rgba(2, 12, 18, 0) 38%, rgba(2, 10, 16, 0.86) 100%); opacity: 0; will-change: opacity; }
+#flash { background: #e8f8ff; opacity: 0; transition: opacity 0.35s ease-out; }
+#fade { position: fixed; inset: 0; background: #01090e; opacity: 0; pointer-events: none; transition: opacity 0.5s ease; }
+body.blackout #fade { opacity: 0.96; }
+
+/* ---- HUD ---- */
+#hud { position: fixed; inset: 0; pointer-events: none; user-select: none; text-shadow: 0 1px 4px rgba(0, 18, 26, 0.85); }
+#hud-left { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+#hud-right { position: absolute; right: max(14px, env(safe-area-inset-right)); top: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+#hud-dive, #hud-haul, #hud-score { background: rgba(2, 30, 40, 0.55); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; font-size: 14px; letter-spacing: 0.01em; backdrop-filter: blur(4px); }
+#hud-score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--gold-soft); }
+#badge { background: linear-gradient(90deg, #ffce61, #ffe6a6); color: #17303a; font-weight: 800; border-radius: 999px; padding: 5px 14px; font-size: 14px; text-shadow: none; box-shadow: 0 2px 14px rgba(255, 206, 97, 0.35); }
+#hud-hints { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 16px; font-size: 12px; opacity: 0.82; background: rgba(2, 30, 40, 0.45); padding: 5px 12px; border-radius: 999px; transition: opacity 0.6s; }
+#hud-hints.dim { opacity: 0; }
+#toast { position: absolute; left: 50%; top: 14%; transform: translate(-50%, -8px); background: rgba(3, 30, 40, 0.82); border: 1px solid rgba(255, 206, 97, 0.45); color: var(--gold-soft); padding: 9px 20px; border-radius: 999px; font-size: 16px; font-weight: 700; opacity: 0; transition: opacity 0.25s, transform 0.25s; max-width: 90vw; text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#aim { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; }
+#reticle { width: 8px; height: 8px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, 0.92); box-shadow: 0 0 0 1.5px rgba(0, 20, 30, 0.55); transition: width 0.12s, height 0.12s, background 0.12s, border-color 0.12s; }
+#reticle.aim { width: 30px; height: 30px; background: transparent; border: 2px solid var(--gold); box-shadow: 0 0 12px rgba(255, 206, 97, 0.55); }
+#reticle.juv { border-color: #ffb56b; }
+#prompt { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; font-weight: 600; background: rgba(2, 26, 36, 0.62); padding: 4px 14px; border-radius: 999px; opacity: 0; transition: opacity 0.15s; }
+#prompt.show { opacity: 1; }
+#prompt.warn { color: #ffc27a; }
+#pry { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); width: 120px; height: 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); overflow: hidden; opacity: 0; transition: opacity 0.15s; }
+#pry.show { opacity: 1; }
+#pry-bar { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ffce61, #ffe9b3); border-radius: 4px; }
+#hud-gauge { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: 132px; text-align: center; }
+#hud-gauge svg { display: block; margin: 0 auto; transform: rotate(-90deg); filter: drop-shadow(0 2px 8px rgba(0, 20, 30, 0.6)); }
+#hud-gauge circle { fill: none; stroke-linecap: round; }
+.ring-bg { stroke: rgba(2, 30, 40, 0.65); stroke-width: 9; }
+.ring-gold { stroke: rgba(255, 206, 97, 0.92); stroke-width: 13; }
+#breath-arc { stroke: #a8f0d8; stroke-width: 5.5; transition: stroke 0.2s; }
+#hud-breath { position: absolute; left: 0; right: 0; top: 44px; font-size: 14px; font-weight: 800; letter-spacing: 0.02em; }
+#hud-depth { font-size: 13px; opacity: 0.92; margin-top: 3px; }
+
+/* ---- screens ---- */
+.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow: auto; }
+#screen-title { background: radial-gradient(ellipse at 50% 38%, rgba(2, 26, 38, 0.10) 0%, rgba(2, 22, 32, 0.62) 78%); }
+.panel { width: min(680px, 100%); text-align: center; text-shadow: 0 2px 16px rgba(0, 20, 30, 0.75); }
+.kicker { margin: 0 0 6px; letter-spacing: 0.34em; font-size: 12px; text-transform: uppercase; color: var(--gold-soft); }
+.logo { margin: 0; font: 400 clamp(64px, 13vw, 152px)/0.95 var(--serif); letter-spacing: 0.22em; text-indent: 0.22em; color: #fff6e2; text-shadow: 0 4px 40px rgba(0, 30, 44, 0.85), 0 0 2px rgba(255, 255, 255, 0.4); }
+.logo-ko { margin: 6px 0 0; font: 400 clamp(15px, 2.4vw, 20px)/1.3 var(--serif); letter-spacing: 0.5em; text-indent: 0.5em; color: var(--gold-soft); }
+.pitch { margin: 20px auto 24px; max-width: 600px; font-size: clamp(15px, 1.9vw, 18px); color: #e9f2ef; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btn { background: rgba(4, 42, 56, 0.72); border: 1px solid rgba(255, 255, 255, 0.32); border-radius: 999px; padding: 9px 18px; font-size: 14px; backdrop-filter: blur(6px); transition: background 0.15s, transform 0.1s; }
+.btn:hover { background: rgba(22, 92, 108, 0.9); }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: linear-gradient(180deg, #ffe0a0, #ffbe4d); color: #14313b; border: 0; font-weight: 800; font-size: 18px; padding: 13px 44px; box-shadow: 0 8px 30px rgba(255, 180, 70, 0.32); text-shadow: none; }
+.btn.primary:hover { background: linear-gradient(180deg, #fff0cc, #ffd27a); }
+.settings { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.settings .btn { font-size: 12.5px; padding: 6px 14px; }
+#best { margin-top: 14px; font-size: 13px; color: var(--ink-dim); letter-spacing: 0.04em; }
+.credit { margin-top: 10px; font-size: 11.5px; color: rgba(220, 235, 235, 0.6); }
+.card { width: min(760px, 100%); background: rgba(3, 28, 38, 0.92); border: 1px solid var(--line); border-radius: 22px; padding: 24px 26px; box-shadow: 0 20px 80px rgba(0, 10, 20, 0.6); }
+.card h2 { margin: 0 0 12px; font: 400 clamp(24px, 4vw, 34px)/1.15 var(--serif); color: var(--gold-soft); }
+.card ol { text-align: left; margin: 0 0 16px; padding-left: 22px; color: #e6efee; }
+.card li { margin: 7px 0; }
+#screen-pause, #screen-howto, #screen-summary { background: rgba(1, 16, 24, 0.62); backdrop-filter: blur(5px); }
+#summary-table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 14px; }
+#summary-table th { font-weight: 600; color: var(--ink-dim); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+#summary-table td { padding: 7px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); text-align: left; font-variant-numeric: tabular-nums; }
+#summary-table td.num, #summary-table th.num { text-align: right; }
+.summary-total { font-size: 20px; font-weight: 800; color: var(--gold-soft); }
+.summary-rank { font: 400 clamp(20px, 3vw, 28px)/1.2 var(--serif); color: #fff; margin: 8px 0 2px; }
+.summary-best { font-size: 13px; color: var(--ink-dim); margin: 4px 0 18px; }
+
+/* ---- touch controls ---- */
+#touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+body.touch #touch { display: block; }
+#joy { position: absolute; left: 22px; bottom: 120px; width: 124px; height: 124px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); background: rgba(2, 30, 40, 0.35); pointer-events: auto; touch-action: none; }
+#joy-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
+#touch-buttons { position: absolute; right: 16px; bottom: 104px; display: grid; grid-template-columns: 64px 64px; gap: 8px; pointer-events: auto; }
+#touch-buttons button { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(3, 34, 46, 0.6); font-size: 12px; font-weight: 700; }
+#t-pry { background: rgba(255, 206, 97, 0.85) !important; color: #14313b; }
+@media (max-width: 700px), (max-height: 520px) {
+  #hud-gauge { width: 104px; bottom: 8px; }
+  #hud-gauge svg { width: 96px; height: 96px; }
+  #hud-breath { top: 34px; font-size: 12px; }
+  #hud-hints { display: none; }
+  #hud-dive, #hud-haul, #hud-score { font-size: 12px; padding: 4px 10px; }
+  #toast { font-size: 13px; top: 18%; }
+  .card { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body data-mode="loading">
+<canvas id="scene" role="img" aria-label="Jeju basalt cove and reef — 3D scene of SUMBI, the Jeju haenyeo freediving game"></canvas>
+<div id="tint" aria-hidden="true"></div>
+<div id="vignette" aria-hidden="true"></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="fade" aria-hidden="true"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" hidden>
+  <div id="hud-left">
+    <div id="hud-dive"></div>
+    <div id="hud-haul"></div>
+  </div>
+  <div id="hud-right">
+    <div id="hud-score"></div>
+    <div id="badge" hidden></div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="aim">
+    <div id="reticle"></div>
+    <div id="prompt"></div>
+    <div id="pry"><i id="pry-bar"></i></div>
+  </div>
+  <div id="hud-gauge">
+    <svg viewBox="0 0 100 100" width="120" height="120" aria-hidden="true">
+      <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
+      <circle class="ring-gold" cx="50" cy="50" r="40" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="-20"></circle>
+      <circle id="breath-arc" cx="50" cy="50" r="40" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"></circle>
+    </svg>
+    <div id="hud-breath"></div>
+    <div id="hud-depth"></div>
+  </div>
+  <div id="hud-hints"></div>
+</div>
+
+<!-- ============ TITLE ============ -->
+<section id="screen-title" class="screen" hidden>
+  <div class="panel">
+    <p class="kicker">12 Days of Astra · GPT‑6.3 Astra × three.js</p>
+    <h1 class="logo">SUMBI</h1>
+    <p class="logo-ko">숨비 — 제주 해녀의 숨</p>
+    <p class="pitch" data-i18n="title.pitch"></p>
+    <div class="btnrow">
+      <button id="btn-dive" class="btn primary" type="button" data-i18n="title.dive"></button>
+      <button id="btn-howto" class="btn" type="button" data-i18n="title.howto"></button>
+    </div>
+    <div class="settings">
+      <button id="btn-quality" class="btn" type="button"></button>
+      <button id="btn-lang" class="btn" type="button"></button>
+      <button id="btn-sound" class="btn" type="button"></button>
+    </div>
+    <div id="best"></div>
+    <div class="credit">A single 1 MB HTML file · no network · CC0 textures (Poly Haven) · three.js (MIT)</div>
+  </div>
+</section>
+
+<!-- ============ HOW TO PLAY ============ -->
+<section id="screen-howto" class="screen" hidden>
+  <div class="card panel">
+    <h2 data-i18n="howto.title"></h2>
+    <ol>
+      <li data-i18n="howto.l1"></li>
+      <li data-i18n="howto.l2"></li>
+      <li data-i18n="howto.l3"></li>
+      <li data-i18n="howto.l4"></li>
+      <li data-i18n="howto.l5"></li>
+      <li data-i18n="howto.l6"></li>
+      <li data-i18n="howto.l7"></li>
+      <li data-i18n="howto.l8"></li>
+    </ol>
+    <button id="btn-howto-close" class="btn primary" type="button" data-i18n="howto.close"></button>
+  </div>
+</section>
+
+<!-- ============ PAUSE ============ -->
+<section id="screen-pause" class="screen" hidden>
+  <div class="card panel" style="width:min(420px,100%)">
+    <h2 data-i18n="pause.title"></h2>
+    <div class="btnrow">
+      <button id="btn-resume" class="btn primary" type="button" data-i18n="pause.resume"></button>
+    </div>
+    <div class="btnrow" style="margin-top:10px">
+      <button id="btn-restart" class="btn" type="button" data-i18n="pause.restart"></button>
+      <button id="btn-pause-howto" class="btn" type="button" data-i18n="pause.howto"></button>
+      <button id="btn-pause-home" class="btn" type="button" data-i18n="pause.home"></button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SUMMARY ============ -->
+<section id="screen-summary" class="screen" hidden>
+  <div class="card panel">
+    <h2 data-i18n="summary.title"></h2>
+    <table id="summary-table">
+      <thead>
+        <tr>
+          <th data-i18n="summary.dive"></th>
+          <th data-i18n="summary.tide"></th>
+          <th data-i18n="summary.rating"></th>
+          <th class="num" data-i18n="summary.haul"></th>
+          <th class="num" data-i18n="summary.points"></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div class="summary-total"><span data-i18n="summary.total"></span>: <span id="summary-total">0</span> pts</div>
+    <div class="summary-rank" id="summary-rank"></div>
+    <div class="summary-best" id="summary-best"></div>
+    <div class="btnrow">
+      <button id="btn-again" class="btn primary" type="button" data-i18n="summary.again"></button>
+      <button id="btn-home" class="btn" type="button" data-i18n="summary.home"></button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TOUCH ============ -->
+<div id="touch" aria-hidden="true">
+  <div id="joy"><div id="joy-knob"></div></div>
+  <div id="touch-buttons">
+    <button id="t-sprint" type="button">SPRINT</button>
+    <button id="t-whistle" type="button">WHISTLE</button>
+    <button id="t-up" type="button">▲</button>
+    <button id="t-down" type="button">▼</button>
+    <button id="t-pry" type="button">PRY</button>
+  </div>
+</div>
+
+<noscript>SUMBI needs JavaScript and WebGL2 to run. Please enable JavaScript.</noscript>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
