@@ -50,18 +50,27 @@ The full engineering brief given to Codex is in [`SPEC.md`](SPEC.md).
    Korean — so the Jeju haenyeo was the gap to fill.
 2. **Design** — wrote `SPEC.md` (mechanics numbers, tide table, HUD contract, SEO copy, debug API
    for automated tests).
-3. **Codex implementation** — GPT‑6.3 Astra in the Codex CLI wrote every module in `src/` against the
-   brief: the Gerstner + Snell's window water shader, procedural caustics injected through
-   `onBeforeCompile`, god rays, vertex-shader kelp, instanced fish schools, the basalt shore and
-   bulteok fire, the tewak, the three harvest species (adult/juvenile), the breath model, the WebAudio
-   synth, the DOM HUD in EN + KO, and the debug API.
-4. **Single-file build** — `build.mjs` bundles with esbuild (IIFE, minified) and inlines the JS + CSS
+3. **First playable** — the brief was turned into working code module by module: the Gerstner +
+   Snell's window water shader, procedural caustics injected through `onBeforeCompile`, god rays,
+   vertex-shader kelp, instanced fish schools, the basalt shore and bulteok fire, the tewak, the
+   three harvest species (adult/juvenile), the breath model, the WebAudio synth, the DOM HUD in
+   EN + KO, and the debug API. (Codex's 5-hour usage window was exhausted at first, so this first
+   pass was written directly against `SPEC.md` while waiting for the reset.)
+4. **Codex review & refactor pass** — once the Codex window reset, **GPT‑6.3 Astra in Codex CLI
+   (0.179.0)** was given the whole repository and ran a full review pass: it fixed state-machine
+   edge cases (resurfacing, tide advance, blackout, banking safeguards, pause navigation,
+   pointer-lock rejection, input cleanup, resize), floor/boundary collision ordering, non-uniform
+   instanced normals and undefined GLSL operations in the water shader, kelp shader math,
+   per-frame allocations, audio gain scheduling, redundant DOM writes and mobile UI wrapping
+   (+438 / −327 lines across 11 files), rebuilt the bundle and verified the physics numerically.
+5. **Single-file build** — `build.mjs` bundles with esbuild (IIFE, minified) and inlines the JS + CSS
    into `dist/index.html`; the CC0 textures are inlined as data URLs by esbuild's dataurl loader.
-5. **Automated verification** — Playwright + headless Chromium (SwiftShader WebGL2) drives the
+6. **Automated verification** — Playwright + headless Chromium (SwiftShader WebGL2) drives the
    whole game loop through `window.__SUMBI` (`?debug=1`): title → dive → aim → hold E to pry →
-   surface in the golden zone → bank at the tewak → blackout → next tide → summary, plus
-   screenshot checks, console-error checks and a network-request audit.
-6. **Security & privacy review** — no network APIs, CSP `default-src 'none'`, no `eval`, no
+   juvenile penalty → surface in the golden zone → bank at the tewak → next tide → blackout →
+   urchin → pause → summary → restart — 39/39 checks — plus SEO/meta checks, console-error checks
+   and a network-request audit, re-run after the Codex pass.
+7. **Security & privacy review** — no network APIs, CSP `default-src 'none'`, no `eval`, no
    `innerHTML` from data, no personal data, localStorage holds only the best score. Dependency:
    three.js 0.188 (MIT, ~123k★) scanned from the official npm tarball; textures are CC0 from Poly Haven.
 

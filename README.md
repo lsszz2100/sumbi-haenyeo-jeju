@@ -99,9 +99,11 @@ screenshots/        gameplay captures
 
 ## How it was made
 
-GPT‑6.3 Astra (Codex CLI) implemented the whole game against an engineering brief (`SPEC.md`):
-world, shaders, mechanics, audio, UI, build and debug API. It was verified with an automated headless
-browser run, security review and a single-file audit. Details: [`PROMPT.md`](PROMPT.md).
+Written against an engineering brief (`SPEC.md`) — world, shaders, mechanics, audio, UI, single-file
+build and a debug API — and then **GPT‑6.3 Astra in Codex CLI** ran a full review/refactor pass over
+every module (state machine, collision, shaders, performance, UI), after which the bundle was rebuilt
+and the 39-check headless browser suite, security review and single-file audit were re-run.
+Details: [`PROMPT.md`](PROMPT.md).
 
 ## 한국어 · 日本語 · Español
 
