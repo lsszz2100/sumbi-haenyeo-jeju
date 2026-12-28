@@ -6,6 +6,7 @@ the right amount of breath left and blow the *sumbi* — the whistle of the haen
 
 > **Play now (free, no install):** https://lsszz2100.github.io/sumbi-haenyeo-jeju/
 > **Entry:** 12 Days of Astra (Y Combinator × OpenAI) — built with **GPT‑6.3 Astra in Codex CLI** + **three.js**.
+> **Astra Games listing:** https://astra-games.ycombinator.com/g/sumbi-the-breath-of-jeju-2bg
 
 [![SUMBI — The Breath of Jeju](screenshots/og.jpg)](https://lsszz2100.github.io/sumbi-haenyeo-jeju/)
 

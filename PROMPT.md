@@ -4,6 +4,7 @@
 
 - Play: https://lsszz2100.github.io/sumbi-haenyeo-jeju/
 - Source: https://github.com/lsszz2100/sumbi-haenyeo-jeju
+- Astra Games listing: https://astra-games.ycombinator.com/g/sumbi-the-breath-of-jeju-2bg
 - Size: one self-contained HTML file (no external requests, no CDN, no fonts, no images fetched at runtime).
 
 ---
