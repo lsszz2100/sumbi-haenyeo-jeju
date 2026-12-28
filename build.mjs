@@ -1,6 +1,6 @@
 // Single-file build: bundle src/ with esbuild and inline it into dist/index.html.
 import { build } from 'esbuild';
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 

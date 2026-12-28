@@ -9,7 +9,6 @@ export const shared = {
   uCaustic: { value: 0 },                 // caustic strength
   uSunDir: { value: new THREE.Vector3(0.28, 0.52, -0.81).normalize() },
   uSkyTop: { value: new THREE.Color(0x2c76bd) },
-  uSkyHorizon: { value: new THREE.Color(0xffd9ae) },
   uSurfaceDeep: { value: new THREE.Color(0x0c4a5c) },
   uSurfaceShallow: { value: new THREE.Color(0x2a9aa6) },
   uFogAir: { value: new THREE.Color(0xcfe4ee) },
@@ -49,7 +48,7 @@ const WATER_VERT = /* glsl */`
     vec4 wp = modelMatrix * vec4(p, 1.0);
     vWorld = wp.xyz;
     vNormalW = normalize(mat3(modelMatrix) * n);
-    vCrest = crest + crest * 0.0;
+    vCrest = crest;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -59,7 +58,6 @@ const WATER_FRAG = /* glsl */`
   uniform float uUnderwater;
   uniform vec3 uSunDir;
   uniform vec3 uSkyTop;
-  uniform vec3 uSkyHorizon;
   uniform vec3 uSurfaceDeep;
   uniform vec3 uSurfaceShallow;
   uniform vec3 uFogAir;
@@ -67,11 +65,6 @@ const WATER_FRAG = /* glsl */`
   varying vec3 vWorld;
   varying vec3 vNormalW;
   varying float vCrest;
-
-  vec3 skyGradient(vec3 d) {
-    float h = clamp(d.y, 0.0, 1.0);
-    return mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 0.65, h));
-  }
 
   void main() {
     vec3 V = normalize(cameraPosition - vWorld);          // surface → camera
@@ -85,12 +78,13 @@ const WATER_FRAG = /* glsl */`
     // ---- viewed from above -------------------------------------------------
     vec3 R = reflect(-V, N);
     R.y = abs(R.y);
-    float ndv = max(dot(N, V), 0.0);
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
     float fres = clamp(0.03 + 0.80 * pow(1.0 - ndv, 4.5), 0.0, 0.60);
     vec3 reflSky = mix(vec3(0.13, 0.26, 0.40), uSkyTop * 1.5, smoothstep(0.0, 0.55, R.y));
     vec3 deepBody = mix(uSurfaceShallow, uSurfaceDeep, clamp(1.0 - V.y * 0.85, 0.0, 1.0));
     vec3 above = mix(deepBody, reflSky, fres);
-    vec3 H = normalize(V + uSunDir);
+    vec3 H = V + uSunDir;
+    H *= inversesqrt(max(dot(H, H), 0.0001));
     float spec = pow(max(dot(N, H), 0.0), 420.0) * 6.0 + pow(max(dot(N, H), 0.0), 90.0) * 0.16;
     above += vec3(1.0, 0.93, 0.78) * spec;
     float breakup = 0.5 + 0.5 * sin(vWorld.x * 1.9 + uTime * 1.1) * sin(vWorld.z * 2.3 - uTime * 0.8);
@@ -136,7 +130,6 @@ export function createWater(scene) {
       uUnderwater: shared.uUnderwater,
       uSunDir: shared.uSunDir,
       uSkyTop: shared.uSkyTop,
-      uSkyHorizon: shared.uSkyHorizon,
       uSurfaceDeep: shared.uSurfaceDeep,
       uSurfaceShallow: shared.uSurfaceShallow,
       uFogAir: shared.uFogAir,
@@ -163,13 +156,10 @@ export function injectCaustics(material) {
     shader.vertexShader =
       'varying vec3 vCstW;\nvarying vec3 vCstN;\n' +
       shader.vertexShader
-        .replace('#include <beginnormal_vertex>', /* glsl */`
-          #include <beginnormal_vertex>
-          vec3 cstN = objectNormal;
-          #ifdef USE_INSTANCING
-            cstN = mat3(instanceMatrix) * cstN;
-          #endif
-          vCstN = normalize(mat3(modelMatrix) * cstN);
+        // Three has already corrected for nonuniform instance and model scales.
+        .replace('#include <defaultnormal_vertex>', /* glsl */`
+          #include <defaultnormal_vertex>
+          vCstN = transformDirectionByInverseViewMatrix(transformedNormal, viewMatrix);
         `)
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
@@ -186,7 +176,7 @@ export function injectCaustics(material) {
           vec2 cp = vCstW.xz * 0.85;
           cp += vec2(sin(cp.y * 1.7 + uTime * 0.8), cos(cp.x * 1.5 - uTime * 0.6)) * 0.6;
           float ca = sin(cp.x * 2.1 + uTime * 0.9) + sin(cp.y * 2.4 - uTime * 0.7) + sin((cp.x + cp.y) * 1.6 + uTime * 0.5);
-          float cst = pow(1.0 - abs(ca) * 0.3333, 5.0);
+          float cst = pow(max(0.0, 1.0 - abs(ca) * 0.3333), 5.0);
           float under = clamp((uSeaLevel - 0.15 - vCstW.y) * 1.2, 0.0, 1.0);
           float depthFade = exp(min(vCstW.y - uSeaLevel, 0.0) * 0.085);
           outgoingLight += vec3(0.50, 0.92, 0.82) * cst * uCaustic * smoothstep(0.10, 0.72, vCstN.y) * depthFade * under * 0.95;
@@ -214,7 +204,7 @@ const RAY_FRAG = /* glsl */`
   varying vec2 vUv;
   void main() {
     float vert = pow(vUv.y, 1.7);
-    float side = smoothstep(0.0, 0.32, vUv.x) * smoothstep(1.0, 0.68, vUv.x);
+    float side = smoothstep(0.0, 0.32, vUv.x) * (1.0 - smoothstep(0.68, 1.0, vUv.x));
     float flick = 0.62 + 0.38 * sin(uTime * 0.55 + vUv.x * 9.0 + vUv.y * 4.0);
     float streak = 0.75 + 0.25 * sin(vUv.x * 23.0 + uTime * 0.3);
     float a = vert * side * flick * streak * uOpacity;

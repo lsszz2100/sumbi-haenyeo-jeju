@@ -97,7 +97,7 @@ body.blackout #fade { opacity: 0.96; }
 #reticle { width: 8px; height: 8px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, 0.92); box-shadow: 0 0 0 1.5px rgba(0, 20, 30, 0.55); transition: width 0.12s, height 0.12s, background 0.12s, border-color 0.12s; }
 #reticle.aim { width: 30px; height: 30px; background: transparent; border: 2px solid var(--gold); box-shadow: 0 0 12px rgba(255, 206, 97, 0.55); }
 #reticle.juv { border-color: #ffb56b; }
-#prompt { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; font-weight: 600; background: rgba(2, 26, 36, 0.62); padding: 4px 14px; border-radius: 999px; opacity: 0; transition: opacity 0.15s; }
+#prompt { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); width: max-content; max-width: 92vw; font-size: 15px; font-weight: 600; background: rgba(2, 26, 36, 0.62); padding: 4px 14px; border-radius: 999px; opacity: 0; transition: opacity 0.15s; }
 #prompt.show { opacity: 1; }
 #prompt.warn { color: #ffc27a; }
 #pry { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); width: 120px; height: 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); overflow: hidden; opacity: 0; transition: opacity 0.15s; }
@@ -113,7 +113,7 @@ body.blackout #fade { opacity: 0.96; }
 #hud-depth { font-size: 13px; opacity: 0.92; margin-top: 3px; }
 
 /* ---- screens ---- */
-.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow: auto; }
+.screen { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; overflow: auto; }
 #screen-title { background: radial-gradient(ellipse at 50% 38%, rgba(2, 26, 38, 0.10) 0%, rgba(2, 22, 32, 0.62) 78%); }
 .panel { width: min(680px, 100%); text-align: center; text-shadow: 0 2px 16px rgba(0, 20, 30, 0.75); }
 .kicker { margin: 0 0 6px; letter-spacing: 0.34em; font-size: 12px; text-transform: uppercase; color: var(--gold-soft); }
@@ -145,7 +145,7 @@ body.blackout #fade { opacity: 0.96; }
 
 /* ---- touch controls ---- */
 #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
-body.touch #touch { display: block; }
+body.touch:is([data-mode="diving"], [data-mode="surfaced"]) #touch { display: block; }
 #joy { position: absolute; left: 22px; bottom: 120px; width: 124px; height: 124px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); background: rgba(2, 30, 40, 0.35); pointer-events: auto; touch-action: none; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
 #touch-buttons { position: absolute; right: 16px; bottom: 104px; display: grid; grid-template-columns: 64px 64px; gap: 8px; pointer-events: auto; }
@@ -161,6 +161,21 @@ body.touch #touch { display: block; }
   .card { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
+html:lang(ko) { word-break: keep-all; }
+.panel, #prompt, #toast { overflow-wrap: anywhere; }
+#touch-buttons button { touch-action: none; padding: 0; }
+body.touch #hud-hints { display: none; }
+@media (max-width: 480px) {
+  .screen { padding: 10px; }
+  .logo { font-size: 15vw; }
+  #summary-table :is(th, td) { padding: 5px 3px; font-size: 12px; }
+  #pry { top: 35px; }
+  #hud-left, #hud-right { max-width: 46vw; }
+  #toast { width: max-content; }
+}
+@media (max-height: 480px) {
+  #touch-buttons, #joy { bottom: 10px; }
+}
 </style>
 </head>
 <body data-mode="loading">
@@ -203,7 +218,7 @@ body.touch #touch { display: block; }
   <div class="panel">
     <p class="kicker">12 Days of Astra · GPT‑6.3 Astra × three.js</p>
     <h1 class="logo">SUMBI</h1>
-    <p class="logo-ko">숨비 — 제주 해녀의 숨</p>
+    <p class="logo-ko" lang="ko">숨비 — 제주 해녀의 숨</p>
     <p class="pitch" data-i18n="title.pitch"></p>
     <div class="btnrow">
       <button id="btn-dive" class="btn primary" type="button" data-i18n="title.dive"></button>
@@ -279,7 +294,7 @@ body.touch #touch { display: block; }
 </section>
 
 <!-- ============ TOUCH ============ -->
-<div id="touch" aria-hidden="true">
+<div id="touch">
   <div id="joy"><div id="joy-knob"></div></div>
   <div id="touch-buttons">
     <button id="t-sprint" type="button">SPRINT</button>
@@ -287,6 +302,7 @@ body.touch #touch { display: block; }
     <button id="t-up" type="button">▲</button>
     <button id="t-down" type="button">▼</button>
     <button id="t-pry" type="button">PRY</button>
+    <button data-pause type="button">Ⅱ</button>
   </div>
 </div>
 

@@ -15,6 +15,7 @@ export function createPlayer(camera) {
     sprinting: false,
     depth: 0,
   };
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const keys = new Set();
   const touch = { x: 0, y: 0, up: 0, down: 0, sprint: false };
 
@@ -25,7 +26,11 @@ export function createPlayer(camera) {
   function setKey(code, down) {
     if (down) keys.add(code); else keys.delete(code);
   }
-  function clearKeys() { keys.clear(); }
+  function clearKeys() {
+    keys.clear();
+    touch.x = touch.y = touch.up = touch.down = 0;
+    touch.sprint = false;
+  }
 
   function look(dx, dy) {
     state.yaw -= dx * PLAYER.lookSens;
@@ -52,7 +57,7 @@ export function createPlayer(camera) {
   function applyCamera(t) {
     camera.position.copy(state.pos);
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(state.pitch, state.yaw, state.roll + Math.sin(t * 0.7) * 0.006);
+    camera.rotation.set(state.pitch, state.yaw, reducedMotion.matches ? 0 : state.roll + Math.sin(t * 0.7) * 0.006);
   }
 
   // Returns 'up' when the eye breaks the surface, 'down' when it goes under, else null.
@@ -98,10 +103,6 @@ export function createPlayer(camera) {
     }
     state.pos.addScaledVector(state.vel, dt);
 
-    // sea floor
-    const fy = floorHeight(state.pos.x, state.pos.z) + PLAYER.minFloor;
-    if (state.pos.y < fy) { state.pos.y = fy; if (state.vel.y < 0) state.vel.y = 0; }
-
     // soft boundary
     const rh = Math.hypot(state.pos.x, state.pos.z);
     if (rh > PLAYER.bound) {
@@ -110,13 +111,21 @@ export function createPlayer(camera) {
       state.vel.x *= 0.4; state.vel.z *= 0.4;
     }
 
+    // sea floor
+    const fy = floorHeight(state.pos.x, state.pos.z) + PLAYER.minFloor;
+    if (state.pos.y < fy) { state.pos.y = fy; if (state.vel.y < 0) state.vel.y = 0; }
+
     // surface: float with a gentle bob, report crossings
     let crossed = null;
     const surfLine = seaLevel + 0.06;
     if (state.pos.y >= surfLine) {
       if (prevY < surfLine) crossed = 'up';
-      state.pos.y = seaLevel + PLAYER.eyeAbove + Math.sin(t * 1.3) * 0.05;
-      if (state.vel.y < 0) state.vel.y = 0;
+      // Let downward input accumulate across frames until the eye submerges.
+      if (_target.y >= 0 || crossed === 'up') {
+        const bob = reducedMotion.matches ? 0 : Math.sin(t * 1.3) * 0.05;
+        state.pos.y = Math.max(fy, seaLevel + PLAYER.eyeAbove + bob);
+        state.vel.y = 0;
+      }
     } else if (prevY >= surfLine) {
       crossed = 'down';
     }

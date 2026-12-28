@@ -3,3 +3,5 @@ dist/
 .codex_*
 CODEX_TASK_*.md
 *.log
+
+screenshots/*.png

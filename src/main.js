@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   DAY_DIVES, TIDES, KINDS, BREATH, TEWAK, PLAYER, RANKS, COLORS, BEST_KEY,
 } from './config.js';
-import { clamp, lerp, damp, fmt, mulberry32 } from './util.js';
+import { clamp, lerp, damp, mulberry32 } from './util.js';
 import { shared, createWater, createGodRays } from './water.js';
 import { createWorld } from './world.js';
 import { createItems } from './items.js';
@@ -11,7 +11,7 @@ import { createCreatures } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
-import { getLang, toggleLang, applyI18n, t } from './i18n.js';
+import { getLang, toggleLang, t } from './i18n.js';
 
 // ---------------------------------------------------------------------------
 // Renderer / scene
@@ -30,8 +30,13 @@ const quality = { value: 'auto' };
 function applyQuality() {
   const dpr = window.devicePixelRatio || 1;
   const pr = quality.value === 'low' ? Math.min(1, dpr) : quality.value === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.5);
-  renderer.setPixelRatio(pr);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
+  renderer.setDrawingBufferSize(width, height, pr);
+  if (camera.aspect !== width / height) {
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
 }
 applyQuality();
 window.addEventListener('resize', applyQuality);
@@ -85,7 +90,11 @@ const G = {
 };
 
 function loadBest() {
-  try { return JSON.parse(localStorage.getItem(BEST_KEY) || 'null') || { score: 0 }; } catch { return { score: 0 }; }
+  try {
+    const best = JSON.parse(localStorage.getItem(BEST_KEY));
+    if (Number.isSafeInteger(best?.score) && best.score >= 0) return best;
+  } catch { /* Private mode or malformed storage. */ }
+  return { score: 0 };
 }
 function saveBest(score) {
   try { localStorage.setItem(BEST_KEY, JSON.stringify({ score, date: new Date().toISOString().slice(0, 10) })); } catch { /* private mode */ }
@@ -94,11 +103,11 @@ function saveBest(score) {
 const _fwd = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
 
-function currentVector() {
-  const c = TIDES[G.dive].current * 0.75;
-  const ang = 0.7 + G.dive * 1.37;
-  return [Math.cos(ang) * c, Math.sin(ang) * c];
-}
+const currents = TIDES.map((tide, index) => {
+  const c = tide.current * 0.75;
+  const ang = 0.7 + index * 1.37;
+  return { seaLevel: tide.level, curX: Math.cos(ang) * c, curZ: Math.sin(ang) * c };
+});
 
 function ratingFor(breath) {
   if (breath >= 40) return { key: 'leisurely', mult: 1.0, en: 'Leisurely', ko: '여유' };
@@ -116,6 +125,12 @@ function setMode(mode) {
 }
 
 function showTitle() {
+  clearInput();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  audio.setUnderwater(false);
+  godrays.group.visible = false;
+  world.hemi.intensity = 0.5;
+  scene.environmentIntensity = 0.55;
   setMode('title');
   ui.showScreen('title');
   ui.setBadge(null);
@@ -143,13 +158,17 @@ function startDay() {
   G.pry = { item: null, t: 0 };
   G.blackoutT = 0;
   G.restT = 0;
+  G.lastCrossed = null;
   G.firstHarvest = false;
+  G.uUnder = G.outT = 0;
+  G.hbT = 0;
+  G.bubbleT = 1.5;
   G.breath = 100;
   G.seaLevel = TIDES[0].level;
   shared.uSeaLevel.value = G.seaLevel;
   items.spawnDive(0);
   player.reset(G.seaLevel);
-  player.clearKeys();
+  clearInput();
   G.lockedAt = performance.now();
   ui.el.hints.classList.remove('dim');
   ui.showScreen(null);
@@ -164,7 +183,9 @@ function startDay() {
 
 function advanceDive(fromBlackout = false) {
   if (G.dive + 1 >= DAY_DIVES) { showSummary(); return; }
+  const oldLevel = G.seaLevel;
   G.dive += 1;
+  G.lastCrossed = null;
   G.seaLevel = TIDES[G.dive].level;
   shared.uSeaLevel.value = G.seaLevel;
   items.spawnDive(G.dive);
@@ -175,6 +196,11 @@ function advanceDive(fromBlackout = false) {
   G.pry = { item: null, t: 0 };
   G.restT = 0;
   G.breath = 100;
+  if (!fromBlackout && player.state.pos.y >= oldLevel + 0.06) {
+    // A floating player follows the tide without triggering a new crossing.
+    player.state.pos.y += G.seaLevel - oldLevel;
+    player.state.prevY = camera.position.y = player.state.pos.y;
+  }
   if (fromBlackout) {
     player.reset(G.seaLevel);
     document.body.classList.remove('blackout');
@@ -186,7 +212,9 @@ function advanceDive(fromBlackout = false) {
 }
 
 function startBlackout() {
-  G.results[G.dive] = {
+  clearInput();
+  // A blackout after banking cannot overwrite the finalized dive result.
+  if (!G.banked) G.results[G.dive] = {
     dive: G.dive, tide: TIDES[G.dive], ratingKey: 'blackout', ratingEn: 'Blackout', ratingKo: '흑잠',
     mult: 0, items: 0, points: 0, lost: G.pending.points,
   };
@@ -201,14 +229,15 @@ function startBlackout() {
 }
 
 function onSurfaceUp() {
+  if (!playing()) return;
+  if (G.breath <= 0) return startBlackout();
+  setMode('surfaced');
   audio.splash();
   creatures.spawnBubbles(camera.position, 14, 0.7, 1.1);
   ui.flash();
-  if (G.mode === 'blackout' || G.mode === 'summary' || G.mode === 'title') return;
   if (!G.surfacedThisDive) {
     G.surfacedThisDive = true;
     G.rating = ratingFor(G.breath);
-    setMode('surfaced');
     const key = G.rating.key === 'golden' ? 'toast.golden' : G.rating.key === 'edge' ? 'toast.edge' : 'toast.leisurely';
     ui.toast(t(key), 2.4);
     audio.sumbi();
@@ -222,7 +251,7 @@ function onDiveDown() {
 }
 
 function bankNow() {
-  if (G.mode === 'blackout' || G.mode === 'summary' || G.mode === 'title') return false;
+  if (!playing()) return false;
   if (G.banked || !G.surfacedThisDive) return false;
   if (player.state.pos.y < G.seaLevel + 0.02) return false;
   if (Math.hypot(player.state.pos.x - TEWAK.x, player.state.pos.z - TEWAK.z) > TEWAK.bankRadius) return false;
@@ -237,6 +266,7 @@ function bankNow() {
     mult, items: G.pending.count, points: pts,
   };
   G.banked = true;
+  G.pry = { item: null, t: 0 };
   G.restT = 0;
   G.pending = { count: 0, points: 0 };
   audio.bank();
@@ -266,6 +296,8 @@ function doCollect(it) {
 }
 
 function showSummary() {
+  clearInput();
+  audio.setUnderwater(false);
   document.body.classList.remove('blackout');
   const rows = [];
   for (let d = 0; d < DAY_DIVES; d++) {
@@ -287,13 +319,14 @@ function showSummary() {
 
 function requestPointerLock() {
   if (isTouch) return;
-  try { if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); } catch { /* ignore */ }
+  try { if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch(() => {}); } catch { /* ignore */ }
 }
 
 function pauseGame() {
   if (G.mode !== 'diving' && G.mode !== 'surfaced') return;
+  G.wasLocked = false;
   G.prevMode = G.mode;
-  player.clearKeys();
+  clearInput();
   setMode('paused');
   ui.showScreen('pause');
   if (document.pointerLockElement) document.exitPointerLock();
@@ -310,14 +343,27 @@ function resumeGame() {
 // ---------------------------------------------------------------------------
 const isTouch = (typeof matchMedia !== 'undefined') && matchMedia('(pointer: coarse)').matches;
 if (isTouch) ui.setTouchVisible(true);
+document.querySelector('[data-pause]').addEventListener('click', pauseGame);
+
+function playing() {
+  return G.mode === 'diving' || G.mode === 'surfaced';
+}
+
+function clearInput() {
+  player.clearKeys();
+  joyId = lookId = null;
+  knob.style.transform = '';
+}
 
 window.addEventListener('keydown', (e) => {
+  if (!playing() && e.code !== 'Escape' && e.code !== 'KeyP') return;
+  if (playing() && e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) { if (['Space', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC'].includes(e.code)) e.preventDefault(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (G.mode === 'paused') resumeGame();
+    if (!document.getElementById('screen-howto').hidden) backFromHowto();
+    else if (G.mode === 'paused') resumeGame();
     else if (G.mode === 'diving' || G.mode === 'surfaced') pauseGame();
-    else if (G.mode === 'howto') backFromHowto();
     return;
   }
   if (e.code === 'KeyF' && (G.mode === 'diving' || G.mode === 'surfaced') && player.state.pos.y >= G.seaLevel) {
@@ -325,10 +371,10 @@ window.addEventListener('keydown', (e) => {
     creatures.spawnBubbles(_tmp.copy(camera.position).setY(G.seaLevel + 0.02), 10, 0.5, 0.5);
     return;
   }
-  player.setKey(e.code, true);
+  if (playing()) player.setKey(e.code, true);
 });
 window.addEventListener('keyup', (e) => { player.setKey(e.code, false); });
-window.addEventListener('blur', () => player.clearKeys());
+window.addEventListener('blur', clearInput);
 
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === canvas && (G.mode === 'diving' || G.mode === 'surfaced')) {
@@ -343,6 +389,10 @@ canvas.addEventListener('click', () => {
   if ((G.mode === 'diving' || G.mode === 'surfaced') && !isTouch) requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas && !playing() && G.mode !== 'blackout') {
+    document.exitPointerLock();
+    return;
+  }
   if (!document.pointerLockElement && (G.mode === 'diving' || G.mode === 'surfaced') && !isTouch && G.wasLocked) pauseGame();
   G.wasLocked = !!document.pointerLockElement;
   if (G.wasLocked) G.lockedAt = performance.now();
@@ -355,6 +405,7 @@ const knob = document.getElementById('joy-knob');
 let joyId = null, lookId = null, lookX = 0, lookY = 0;
 function joyMove(e) {
   const r = joy.getBoundingClientRect();
+  if (!r.width || !r.height) return;
   let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
   let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
   const len = Math.hypot(dx, dy);
@@ -368,9 +419,10 @@ joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(
 const joyEnd = (e) => { if (e.pointerId === joyId) { joyId = null; player.touch.x = 0; player.touch.y = 0; knob.style.transform = ''; } };
 joy.addEventListener('pointerup', joyEnd);
 joy.addEventListener('pointercancel', joyEnd);
+joy.addEventListener('lostpointercapture', joyEnd);
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch') return;
+  if (!playing() || e.pointerType !== 'touch') return;
   if (e.clientX > window.innerWidth * 0.42) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -389,7 +441,7 @@ function bindHold(id, on, off) {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); on(); });
   b.addEventListener('pointerup', (e) => { e.preventDefault(); off(); });
   b.addEventListener('pointercancel', () => off());
-  b.addEventListener('pointerleave', () => off());
+  b.addEventListener('lostpointercapture', off);
 }
 bindHold('t-up', () => { player.touch.up = 1; }, () => { player.touch.up = 0; });
 bindHold('t-down', () => { player.touch.down = 1; }, () => { player.touch.down = 0; });
@@ -416,7 +468,7 @@ document.getElementById('btn-lang').addEventListener('click', () => {
   ui.refreshI18n();
   ui.setSettings({ quality: quality.value, lang: getLang(), sound: audio.isEnabled() });
   ui.setBest(G.best);
-  if (G.mode === 'diving' || G.mode === 'surfaced') ui.setBadge(G.rating);
+  if (playing() || G.mode === 'paused') ui.setBadge(G.rating);
 });
 document.getElementById('btn-sound').addEventListener('click', () => {
   audio.resume();
@@ -446,14 +498,13 @@ function backFromHowto() {
   }
 }
 
-applyI18n(document);
-ui.hintsText = true;
+
 
 // ---------------------------------------------------------------------------
 // Per-frame update
 // ---------------------------------------------------------------------------
 function update(dt, time) {
-  const tide = TIDES[G.dive];
+
 
   if (G.mode === 'title') {
     // slow orbit over the cove behind the title card
@@ -482,18 +533,16 @@ function update(dt, time) {
   }
 
   // ---- active dive: diving / surfaced / blackout ----
-  let crossed = null;
+  if (playing() && G.breath <= 0) startBlackout();
   if (G.mode === 'blackout') {
     G.blackoutT += dt;
-    // hold position, sink slightly
-    crossed = player.update(dt, time, { seaLevel: G.seaLevel, curX: 0, curZ: 0 });
     if (G.blackoutT > 1.7) {
       G.blackoutT = 0;
       advanceDive(true);
+      if (!playing()) return;
     }
   } else {
-    const [cx, cz] = currentVector();
-    crossed = player.update(dt, time, { seaLevel: G.seaLevel, curX: cx, curZ: cz });
+    const crossed = player.update(dt, time, currents[G.dive]);
     if (crossed) G.lastCrossed = crossed;
     if (crossed === 'up') onSurfaceUp();
     else if (crossed === 'down') onDiveDown();
@@ -531,12 +580,12 @@ function update(dt, time) {
   let aim = null, prompt = null, pryFrac = 0;
   if (G.mode === 'diving' || G.mode === 'surfaced') {
     player.getForward(_fwd);
-    aim = items.findAim(camera.position, _fwd, G.pry.item);
+    aim = G.banked ? null : items.findAim(camera.position, _fwd, G.pry.item);
     const wantPry = player.keys.has('KeyE');
     if (aim && wantPry) {
       if (G.pry.item !== aim) { G.pry.item = aim; G.pry.t = 0; }
       G.pry.t += dt / aim.pry;
-      if (G.pry.t >= 1) doCollect(aim);
+      if (G.pry.t >= 1) { doCollect(aim); aim = null; }
     } else if (G.pry.item) {
       G.pry.t -= dt * 3;
       if (G.pry.t <= 0 || G.pry.item.alive === false) G.pry = { item: null, t: 0 };
@@ -547,9 +596,9 @@ function update(dt, time) {
     if (aim) {
       const ko = t('name.' + aim.kind);
       if (aim.juvenile) {
-        prompt = { text: t('prompt.juvenile', { item: t('name.' + aim.kind).toLowerCase(), ko }), warn: true };
+        prompt = { text: t('prompt.juvenile', { item: ko.toLowerCase(), ko }), warn: true };
       } else {
-        prompt = { text: t('prompt.pry', { item: t('name.' + aim.kind).toLowerCase(), v: aim.value, ko }), warn: false };
+        prompt = { text: t('prompt.pry', { item: ko.toLowerCase(), v: aim.value, ko }), warn: false };
       }
     }
     // banked → rest prompt; else surfaced away from tewak → bank prompt
@@ -569,6 +618,9 @@ function update(dt, time) {
       const wantsNext = player.keys.has('Space') || isTouch;
       if ((G.breath >= 99.5 && G.restT > 0.8) || (wantsNext && G.restT > 0.5)) {
         advanceDive(false);
+        if (!playing()) return;
+        prompt = null;
+        pryFrac = 0;
       }
     }
     // boundary warning
@@ -580,6 +632,7 @@ function update(dt, time) {
   }
 
   // ---- underwater atmosphere blend -----------------------------------------
+  const tide = TIDES[G.dive];
   const isUnder = camera.position.y < G.seaLevel - 0.02;
   G.uUnder += ((isUnder ? 1 : 0) - G.uUnder) * damp(dt, 5.5);
   const uw = clamp(G.uUnder, 0, 1);
@@ -592,6 +645,7 @@ function update(dt, time) {
   scene.background = uw > 0.55 ? bgDeepColor : world.skyTex;
   scene.environmentIntensity = lerp(0.55, 0.30, uw);
   world.hemi.intensity = lerp(0.5, 0.8, uw);
+  godrays.group.visible = uw > 0.001;
   godrays.mat.uniforms.uOpacity.value = uw * 0.21;
   const fovTarget = lerp(PLAYER.fovAir, PLAYER.fovWater, uw);
   if (Math.abs(camera.fov - fovTarget) > 0.05) {
@@ -619,6 +673,7 @@ let fpsAcc = 0, fpsN = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
   let raw = (now - last) / 1000;
   last = now;
   if (!(raw > 0)) raw = 0.016;

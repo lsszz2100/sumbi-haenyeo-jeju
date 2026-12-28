@@ -1,6 +1,6 @@
 // The Jeju cove: terrain, reef boulders, kelp forest, basalt shore, bulteok fire and the tewak.
 import * as THREE from 'three';
-import { mulberry32, fbm, clamp, smoothstep, lerp, TAU } from './util.js';
+import { mulberry32, fbm, clamp, smoothstep, TAU } from './util.js';
 import { shared, injectCaustics } from './water.js';
 import { TEWAK } from './config.js';
 
@@ -347,7 +347,7 @@ function buildKelp(rng, plants) {
         float n = 0.5 + 0.5 * sin(vW.x * 1.3 + uTime * 0.6 + vH * 9.0);
         vec3 col = mix(dark, lit, clamp(vH * 0.85 + n * 0.15, 0.0, 1.0));
         float ca = abs(sin(vW.x * 1.4 + uTime) + cos(vW.z * 1.7 - uTime * 0.8));
-        col += vec3(0.20, 0.34, 0.18) * pow(1.0 - ca * 0.5, 6.0) * uCaustic * vH * 0.7;
+        col += vec3(0.20, 0.34, 0.18) * pow(max(0.0, 1.0 - ca * 0.5), 6.0) * uCaustic * vH * 0.7;
         float d = length(cameraPosition - vW);
         float f = 1.0 - exp(-d * d * 0.00028 * mix(0.08, 1.0, uUnderwater));
         vec3 fogCol = mix(uFogAir, uFogDeep, uUnderwater);

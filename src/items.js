@@ -1,6 +1,6 @@
 // Harvest species: abalone (전복), conch (소라), sea urchin (성게) — adult and juvenile.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './util.js';
+import { mulberry32 } from './util.js';
 import { injectCaustics } from './water.js';
 import { KINDS, ITEMS_PER_DIVE, JUVENILE_CHANCE, JUVENILE_PENALTY } from './config.js';
 
@@ -224,7 +224,8 @@ export function createItems(scene, world) {
     return items;
   }
 
-  // Nearest valid target within reach and inside the aim cone.
+  // Favor centered targets, with a small distance penalty.
+  const aimCos = Math.cos(13 * Math.PI / 180);
   const _v = new THREE.Vector3();
   function findAim(camPos, camDir, preferred) {
     let best = null, bestScore = -1;
@@ -232,7 +233,7 @@ export function createItems(scene, world) {
     if (preferred && preferred.alive) {
       _v.copy(preferred.pos).sub(camPos);
       const dd = _v.length();
-      if (dd <= 2.8 && dd > 0.05 && _v.dot(camDir) / dd >= Math.cos(13 * Math.PI / 180)) return preferred;
+      if (dd <= 2.8 && dd > 0.05 && _v.dot(camDir) / dd >= aimCos) return preferred;
     }
     for (const it of items) {
       if (!it.alive) continue;
@@ -240,7 +241,7 @@ export function createItems(scene, world) {
       const d = _v.length();
       if (d > 2.8 || d < 0.05) continue;
       const c = _v.dot(camDir) / d;
-      if (c < Math.cos(13 * Math.PI / 180)) continue;
+      if (c < aimCos) continue;
       const score = c - d * 0.03;
       if (score > bestScore) { bestScore = score; best = it; }
     }

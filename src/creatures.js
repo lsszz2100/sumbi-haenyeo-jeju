@@ -25,7 +25,7 @@ export function createCreatures(scene) {
     const body = new THREE.InstancedMesh(bodyGeo, fishMat, s.n);
     const tail = new THREE.InstancedMesh(tailGeo, tailMat, s.n);
     body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    tail.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    tail.instanceMatrix = body.instanceMatrix; // Identical transforms share one GPU buffer.
     body.frustumCulled = tail.frustumCulled = false;
     const params = [];
     for (let i = 0; i < s.n; i++) {
@@ -37,7 +37,7 @@ export function createCreatures(scene) {
     }
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
     scene.add(body, tail);
-    perSchool.push({ ...s, body, tail, params, scare: 0 });
+    perSchool.push({ ...s, body, tail, params });
   }
 
   const _p = new THREE.Vector3();
@@ -45,15 +45,23 @@ export function createCreatures(scene) {
   const _d = new THREE.Vector3();
   const _zAxis = new THREE.Vector3(0, 0, 1);
 
-  function fishPos(s, prm, i, t, player, out) {
-    const cx = s.cx + Math.sin(t * 0.07 + s.ph) * s.ax;
-    const cz = s.cz + Math.cos(t * 0.055 + s.ph * 1.3) * s.az;
-    const cy = s.cy + Math.sin(t * 0.11 + s.ph) * 1.4;
+  const center = new THREE.Vector3();
+  const nextCenter = new THREE.Vector3();
+
+  function schoolCenter(s, t, out) {
+    out.set(
+      s.cx + Math.sin(t * 0.07 + s.ph) * s.ax,
+      s.cy + Math.sin(t * 0.11 + s.ph) * 1.4,
+      s.cz + Math.cos(t * 0.055 + s.ph * 1.3) * s.az
+    );
+  }
+
+  function fishPos(s, prm, i, t, player, out, origin) {
     const a = t * 0.45 * prm.sp + prm.ph + i * 0.17;
     out.set(
-      cx + Math.cos(a) * s.r * (0.65 + 0.35 * prm.ox) + prm.ox * 0.8,
-      cy + Math.sin(t * 0.8 + prm.ph) * 0.5 + prm.oy * 0.7,
-      cz + Math.sin(a * 1.07) * s.r * (0.65 + 0.35 * prm.oz) + prm.oz * 0.8
+      origin.x + Math.cos(a) * s.r * (0.65 + 0.35 * prm.ox) + prm.ox * 0.8,
+      origin.y + Math.sin(t * 0.8 + prm.ph) * 0.5 + prm.oy * 0.7,
+      origin.z + Math.sin(a * 1.07) * s.r * (0.65 + 0.35 * prm.oz) + prm.oz * 0.8
     );
     if (player) {
       const dx = out.x - player.x, dy = out.y - player.y, dz = out.z - player.z;
@@ -70,10 +78,12 @@ export function createCreatures(scene) {
 
   function updateFish(t, player) {
     for (const s of perSchool) {
+      schoolCenter(s, t, center);
+      schoolCenter(s, t + 0.05, nextCenter);
       for (let i = 0; i < s.n; i++) {
         const prm = s.params[i];
-        fishPos(s, prm, i, t, player, _p);
-        fishPos(s, prm, i, t + 0.05, player, _q);
+        fishPos(s, prm, i, t, player, _p, center);
+        fishPos(s, prm, i, t + 0.05, player, _q, nextCenter);
         _d.copy(_q).sub(_p);
         if (_d.lengthSq() < 1e-8) _d.set(0, 0, 1);
         _d.normalize();
@@ -83,10 +93,8 @@ export function createCreatures(scene) {
         dummy.scale.set(w, w, 1);
         dummy.updateMatrix();
         s.body.setMatrixAt(i, dummy.matrix);
-        s.tail.setMatrixAt(i, dummy.matrix);
       }
       s.body.instanceMatrix.needsUpdate = true;
-      s.tail.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -148,7 +156,7 @@ export function createCreatures(scene) {
       void main() {
         vec2 d = gl_PointCoord - 0.5;
         float r = length(d);
-        float ring = smoothstep(0.5, 0.38, r) * (0.35 + 0.65 * smoothstep(0.16, 0.34, r));
+        float ring = (1.0 - smoothstep(0.38, 0.5, r)) * (0.35 + 0.65 * smoothstep(0.16, 0.34, r));
         float a = ring * vA;
         if (a < 0.01) discard;
         gl_FragColor = vec4(uColor, a);
@@ -161,6 +169,8 @@ export function createCreatures(scene) {
   scene.add(bubbles);
 
   function spawnBubbles(origin, n, spread = 0.12, up = 0.8) {
+    bubbles.visible = true;
+    bGeo.attributes.aSize.needsUpdate = true;
     for (let k = 0; k < n; k++) {
       const i = bCursor = (bCursor + 1) % MAXB;
       bPos[i * 3] = origin.x + (rng() - 0.5) * spread;
@@ -176,8 +186,11 @@ export function createCreatures(scene) {
   }
 
   function updateBubbles(dt, t, seaLevel) {
+    if (!bubbles.visible) return;
+    let active = false;
     for (let i = 0; i < MAXB; i++) {
       if (bLife[i] <= 0) { bAlpha[i] = 0; continue; }
+      active = true;
       bLife[i] -= dt;
       bPos[i * 3] += (bVel[i * 3] + Math.sin(t * 6 + i) * 0.09) * dt;
       bPos[i * 3 + 1] += bVel[i * 3 + 1] * dt;
@@ -188,7 +201,7 @@ export function createCreatures(scene) {
     }
     bGeo.attributes.position.needsUpdate = true;
     bGeo.attributes.aAlpha.needsUpdate = true;
-    bGeo.attributes.aSize.needsUpdate = true;
+    bubbles.visible = active;
   }
 
   function update(dt, t, player, seaLevel) {

@@ -10,7 +10,7 @@ export function createAudio() {
     if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    ctx = new AC();
+    try { ctx = new AC(); } catch { return; }
     master = ctx.createGain();
     master.gain.value = enabled ? 0.9 : 0;
     master.connect(ctx.destination);
@@ -63,7 +63,11 @@ export function createAudio() {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
 
-  function setUnderwater(u) { underwater = u; applyUnderwater(0.25); }
+  function setUnderwater(u) {
+    if (underwater === u) return;
+    underwater = u;
+    applyUnderwater(0.25);
+  }
   function setEnabled(on) {
     enabled = on;
     if (ctx) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05);
@@ -72,7 +76,7 @@ export function createAudio() {
   const ready = () => !!ctx && ctx.state === 'running';
 
   // ---- primitives ----------------------------------------------------------
-  function tone({ freq, to = null, type = 'sine', dur = 0.2, gain = 0.2, delay = 0, attack = 0.01, vib = 0 }) {
+  function tone({ freq, to = null, type = 'sine', dur = 0.2, gain = 0.2, delay = 0, attack = 0.01 }) {
     if (!ctx || !enabled) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();

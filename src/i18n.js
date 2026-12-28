@@ -72,8 +72,8 @@ const S = {
                        '암초로 내려가 다 자란 조개를 조준하고 E를 눌러 캡니다.'],
   'howto.l3':         ['Abalone +10 (0.8 s) · Conch +7 (0.9 s) · Sea urchin +14 (1.4 s, deep only).',
                        '전복 +10(0.8초) · 소라 +7(0.9초) · 성게 +14(1.4초, 깊은 곳에만).'],
-  'howto.l4':         ['Sumbi zone: break the surface with 20–40 % breath for Golden Sumbi ×1.5. Under 20 % is Razor’s Edge ×1.25; over 40 % is Leisurely ×1.0.',
-                       '숨비 구간: 숨이 20~40 % 남았을 때 수면으로 나오면 ‘황금 숨비 ×1.5’. 20 % 미만은 ×1.25, 40 % 초과는 ×1.0.'],
+  'howto.l4':         ['Sumbi zone: break the surface with at least 20 % but below 40 % breath for Golden Sumbi ×1.5. Under 20 % is Razor’s Edge ×1.25; 40 % or more is Leisurely ×1.0.',
+                       '숨비 구간: 숨이 20 % 이상 40 % 미만일 때 수면으로 나오면 ‘황금 숨비 ×1.5’. 20 % 미만은 ×1.25, 40 % 이상는 ×1.0.'],
   'howto.l5':         ['Reach 0 % and you black out — the sea keeps that dive’s haul.',
                        '숨이 0 %가 되면 흑잠 — 그 회차 수확은 바다가 가져갑니다.'],
   'howto.l6':         ['Surface at your tewak to bank the haul. Breath refills; the tide turns.',
@@ -106,7 +106,7 @@ export function toggleLang() { setLang(state.lang === 'en' ? 'ko' : 'en'); retur
 export function t(key, vars) {
   const row = S[key];
   let out = row ? row[state.lang === 'ko' ? 1 : 0] : key;
-  if (vars) for (const k in vars) out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+  if (vars) for (const k in vars) out = out.replaceAll('{' + k + '}', String(vars[k]));
   return out;
 }
 
